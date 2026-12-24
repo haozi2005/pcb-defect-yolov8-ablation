@@ -1,0 +1,11 @@
+import platform, torch, ultralytics, os
+print("OS       :", platform.platform())
+print("Python   :", platform.python_version())
+print("PyTorch  :", torch.__version__)
+print("Ultraly  :", ultralytics.__version__)
+print("CUDA     :", torch.cuda.is_available())
+print("GPU      :", torch.cuda.get_device_name(0))
+p = torch.cuda.get_device_properties(0)
+print("VRAM     : %.2f GiB" % (p.total_memory/1024**3))
+print("CPU      :", platform.processor())
+print("CWD      :", os.getcwd())

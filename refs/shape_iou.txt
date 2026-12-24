@@ -1,0 +1,587 @@
+
+===== PAGE 1 =====
+1
+Shape-IoU: More Accurate Metric considering
+Bounding Box Shape and Scale
+Hao Zhang, Shuaijie Zhang
+Abstract—As an important component of the detector localiza-
+tion branch, bounding box regression loss plays a significant role
+in object detection tasks. The existing bounding box regression
+methods usually consider the geometric relationship between the
+GT box and the predicted box, and calculate the loss by using
+the relative position and shape of the bounding boxes, while
+ignoring the influence of inherent properties such as the shape
+and scale of the bounding boxes on bounding box regression. In
+order to make up for the shortcomings of existing research, this
+article proposes a bounding box regression method that focuses
+on the shape and scale of the bounding box itself. Firstly, we
+analyzed the regression characteristics of the bounding boxes
+and found that the shape and scale factors of the bounding
+boxes themselves will have an impact on the regression results.
+Based on the above conclusions, we propose the Shape IoU
+method, which can calculate the loss by focusing on the shape and
+scale of the bounding box itself, thereby making the bounding
+box regression more accurate. Finally, we validated our method
+through a large number of comparative experiments, which
+showed that our method can effectively improve detection per-
+formance and outperform existing methods, achieving state-of-
+the-art performance in different detection tasks.Code is available
+at https://github.com/malagoutou/Shape-IoU.
+Index Terms—object detection, loss function and bounding box
+regression
+I. INTRODUCTION
+O
+BJECT detection is one of the basic tasks of computer
+vision, which aims to locate and recognize the object
+in an image. They can be categorized into Anchor-based and
+Anchor-free methods according to whether they generate an
+Anchor or not. Anchor based algorithms include FasterR-CNN
+[1], YOLO (You Only Look Once) series [2],SSD (Single
+Shot MultiBox Detector) [3] and RetinaNet [4].Anchor free
+detection algorithms include CornerNet [5],CenterNet [6] and
+FCOS (Fully Convolutional One StageObject Detection) [7].
+In these detectors, the bounding box regression loss function
+plays an irreplaceable role as an important component of the
+localization branch.
+The most commonly used methods in the field of object
+detection are IoU [8], GIoU [9], CIoU [10], SIoU [11], etc.
+IoU [8] as the most widely used loss function in the field of
+object detection, which has the advantage of more accurately
+describing the degree of match between the prediction box
+and the GT box. Its deficiency mainly lies in the inability
+to accurately describe the positional relationship between the
+prediction box and the GT box when the overlap between the
+two boxes is 0. GIoU [9] provides a specific improvement
+to this deficiency by introducing the minimum enclosing box.
+CIoU [10]further improves the detection accuracy by adding a
+shape loss term on the basis of considering the minimization of
+GT
+Anchor
+Fig. 1: The regression samples in the left of the figure and
+the right of the figure differ only in the shape of the bounding
+box, and the deviation of the two regression samples is the
+same corresponding to the direction of the long side and the
+direction of the short side of the GT box, respectively, and the
+difference in the regression effect caused by the shape factor
+of the GT box can be seen from the figure. The regression
+result of the left figure is better than that of the right figure.
+the normalized distance between the centroid of the prediction
+box and the GT box. In the work of SIoU [11], it is proposed
+to add the angular size of the line connecting the center
+point of the prediction box and the GT box as a new loss
+term to be considered, so as to judge the degree of matching
+between the prediction box and the GT box more accurately
+through the change of the angle. In conclusion, the previous
+methods of bounding box regression mainly achieve regression
+more accurate by adding new geometric constraints on top of
+IoU [8]. The above methods considered the influence of the
+distance, shape and angle of the GT box and the Anchor box
+on the bounding box regression, but neglected the fact that
+the shape and scale of the bounding box itself will also have
+influences on the bounding box regression. In order to further
+improve the accuracy of regression, we analyze the influence
+of the shape and angle of the bounding box itself and propose
+a new generation of bounding regression loss : Shape-IoU.
+The main contributions of this article are as follows:
+•We analyze the characteristics of bounding box regression
+and conclude that in the process of bounding box regression,
+the shape and scale factors of the bounding box regression
+samples themselves will have impacts on the results of re-
+gression.
+•Based on the existing loss function of bounding box regres-
+sion, considering the influence of the shape and scale of the
+arXiv:2312.17663v2  [cs.CV]  12 Jan 2024
+
+===== PAGE 2 =====
+2
+GT
+Anchor
+A
+B
+C
+D
+IoU=0.67
+IoU=0.80
+IoU=0.82
+IoU=0.89
+(a)
+IoU=0.60
+IoU=0.78
+IoU=0.89
+IoU=0.80
+A
+B
+C
+D
+GT
+Anchor
+(b)
+Fig. 2
+bounding box regression samples themselves on the bounding
+box regression, we propose the shape-IoU loss function, and
+for the task of tiny target detection we propose the shape-dot-
+distance and shape-nwd loss.
+•We conduct a series of comparison experiments on differ-
+ent detection tasks using state-of-the-art one-stage detectors,
+and the experimental results prove that the detection effect of
+the method in this paper is better than the existing methods to
+achieve sota.
+II. RELATED WORK
+A. IoU-based Metric in Object Detection
+In recent years with the development of detectors, the
+bounding box regression loss has been rapidly developed.
+Initially IoU was proposed to be used for evaluating the state of
+bounding box regression, and methods such as GIoU [9], DIoU
+[10], CIoU [10], EIoU [12], and SIoU [11] are continuously
+updated by adding different constraints on basis of IoU to
+achieve better detection.
+1) IoU Metric: The IoU (Intersection over Union) [8],
+which is the most popular target detection evaluation criterion,
+is defined as follows:
+IoU = |B ∩Bgt|
+|B ∪Bgt|
+(1)
+where B and Bgt represent the predicted box and the GT box,
+respectively.
+2) GIoU Metric: In order to solve the gradient vanishing
+problem of IoU loss due to no overlap between GT box and
+Anchor box in the bounding box regression, GIoU (General-
+ized Intersection over Union) [9] is proposed. Its definition is
+as follows:
+GIoU = IoU −|C −B ∩Bgt|
+|C|
+(2)
+where C represents the smallest enclosing box between the
+GT box and the Anchor box.
+3) DIoU Metric: Compared with GIoU, DIoU [10] con-
+siders the distance constraints between the bounding boxes,
+and by adding the centroid normalized distance loss term on
+the basis of IoU, its regression results are more accurate. It is
+defined as follows:
+DIoU = IoU −ρ2(b, bgt)
+c2
+(3)
+Where b and bgt are the center points of anchor box and GT
+box respectively, ρ (·) refers to the Euclidean distance, where
+c is the diagonal distance of the minimum enclosing bounding
+box between b and bgt.
+CIoU [10] further considers the shape similarity between
+GT and Anchor boxes by adding a new shape loss term to
+DIoU to reduce the difference in aspect ratio between Anchor
+and GT boxes. It is defined as follows:
+CIoU = IoU −ρ2(b, bgt)
+c2
+−αv
+(4)
+α =
+v
+(1 −IoU) + v
+(5)
+v = 4
+π2 (arctanwgt
+hgt −arctanw
+h )2
+(6)
+where wgt and hgt denote the width and height of GT box,w
+and h denote the width and height of anchor box.
+4) EIoU Metric: EIoU [12] redefines the shape loss based
+on CIoU, and further improves the detection accuracy by
+directly reducing the aspect difference between GT boxes and
+Anchor boxes. It is defined as follows:
+EIoU = IoU −ρ2(b, bgt)
+c2
+−ρ2(w, wgt)
+(wc)2
+−ρ2(h, hgt)
+(hc)2
+(7)
+Where wc and hc are the width and height of the minimum
+bounding box covering GT box and anchor box.
+
+===== PAGE 3 =====
+3
+5) SIoU Metric: On the basis of previous research, SIoU
+[11] further considers the influence of the angle between the
+bounding boxes on the bounding box regression, which aims
+to accelerate the convergence process by decreasing the angle
+between the anchor box and GT box which is the horizontal
+or vertical direction. Its definition is as follows:
+SIoU = IoU −(∆+ Ω)
+2
+(8)
+Λ = sin(2sin−1
+min(|xgt
+c −xc| , |ygt
+c −yc|)
+q
+(xgt
+c −xc)2 + (ygt
+c −yc)2+ ∈
+)
+(9)
+∆=
+X
+t=w,h
+(1 −e−γρt), γ = 2 −Λ
+(10)
+
+
+
+
+
+ρx =
+(xc −xgt
+c
+wc
+)2
+ρy =
+(yc −ygt
+c
+hc
+)2
+(11)
+Ω=
+X
+t=w,h
+(1 −e−ωt)θ, θ = 4
+(12)
+
+
+
+
+
+
+
+ωw =
+|w −wgt|
+max(w, wgt)
+ωh =
+|h −hgt|
+max(h, hgt)
+(13)
+B. Metric in Tiny Object Detection
+IoU-based metrics are suitable for general object detection
+tasks, and in the case of small object detection, Dot Distance
+[13] and Normalized Wasserstein Distance (NWD) [14] have
+been proposed in order to overcome their own sensitivity to
+with IoU values.
+1) Dot Distance:
+D =
+p
+(xc −xcgt)2 + (yc −ycgt)2
+(14)
+S =
+v
+u
+u
+t
+PM
+i=1
+PNi
+j=1 wij · hij
+PM
+i=1 Ni
+(15)
+DotD = e−D
+S
+(16)
+Where D denotes the Euclidean distance between the center
+point of the GT box and the center point of the Anchor box,
+S refers to the average size of the target in the dataset. M
+refers to the number of images, Ni refers to the number of
+labeled bounding boxes in the i-th image, and wij and hij
+stand for the width and height of the j-th border in the i-th
+image species, respectively.
+2) Normalized Gaussian Wasserstein Distance:
+D =
+s
+(xc −xcgt)2 + (yc −ycgt)2 + (w −wgt)2 + (h −hgt)2
+weight2
+(17)
+NWD = e−D
+C
+(18)
+where weight = 2 and C is the constant associated with the
+dataset.
+(𝒙𝒄
+𝒈𝒕, 𝒚𝒄
+𝒈𝒕)
+𝒃
+𝒃𝒈𝒕
+𝒘𝒈𝒕
+𝒉𝒈𝒕
+𝒘
+𝒉
+(𝒙𝒄, 𝒚𝒄)
+GT
+Anchor
+Fig. 3
+III. METHODS
+A. Analysis of Bounding Box Regression Characteristics
+As shown in Fig.2, the scale of the GT box in bounding box
+regression sample A and B is the same, while the scale of the
+GT box in C and D is the same. The shape of the GT box in
+A and D is the same, while the shape of the GT box in B and
+C is the same. The scale of the bounding boxes in C and D is
+greater than the scale of the bounding boxes in A and B. The
+regression samples for all bounding boxes in Fig.2a have the
+same deviation, with a shape deviation of 0. The difference
+between Fig.2a and Fig.2b is that the shape-deviation of all
+bounding box regression samples in Fig.2b is the same, with
+a deviation of 0.
+The deviation between A and B in Fig.2a is the same, but
+there is a difference in the IoU value.
+The deviation between C and D in Fig.2a is the same, but
+there is a difference in IoU values, and compared to A and B
+Fig.2a, the difference in IoU values is not significant.
+The shape-deviation of A and B in Fig.2b is the same, but
+there is a difference in the IoU value.
+The shape-deviation of C and D in Fig.2b is the same, but
+there is a difference in IoU values, and compared to A and B
+in Fig.2a, the difference in IoU values is not significant.
+The reason for the difference in IoU value between A and B
+in Fig.2a is that their GT boxes have different shapes, and the
+deviation direction corresponds to their long and short edge
+directions, respectively. For A, the deviation along the long
+edge direction of their GT boxes has a smaller impact on their
+IoU value, while for B, the deviation in the short edge direction
+has a greater impact on their IoU value. Compared to large
+scale bounding boxes, smaller scale bounding boxes are more
+sensitive to changes in IoU value, and the shape of GT boxes
+has a more significant impact on the IoU value of smaller scale
+bounding boxes. Because A and B are smaller in scale than
+C and D, the change in IoU value is more significant when
+the shape and deviation are the same. Similarly, in Fig.2b,
+analyzing bounding box regression from the perspective of
+shape deviation reveals that the shape of the GT box in
+
+===== PAGE 4 =====
+4
+the regression sample will affect its IoU value during the
+regression process.
+Based on the above analysis, the following conclusions can
+be drawn:
+•Assuming that the GT box is not a square and has long and
+short sides, the difference in bounding box shape and scale in
+the regression sample will lead to differences in its IoU value
+when the deviation and shape deviation are the same and not
+all 0.
+•For bounding box regression samples of the same scale,
+when the deviation and shape deviation of the regression sam-
+ple are the same and not all 0, the shape of the bounding box
+will have an impact on the IoU value of the regression sample.
+The change in IoU value corresponding to the deviation and
+shape deviation along the short edge direction of the bounding
+box is more significant.
+•For regression samples with the same shape bounding box,
+when the regression sample deviation and shape deviation are
+the same and not all 0, compared to larger scale regression
+samples, the IoU value of smaller scale bounding box regres-
+sion samples is more significantly affected by the shape of the
+GT box
+B. Shape-IoU
+The formula for shape-iou can be derived from Fig.3:
+IoU = |B ∩Bgt|
+|B ∪Bgt|
+(19)
+ww =
+2 × (wgt)scale
+(wgt)scale + (hgt)scale
+(20)
+hh =
+2 × (hgt)scale
+(wgt)scale + (hgt)scale
+(21)
+distanceshape = hh × (xc −xgt
+c )2/c2 + ww × (yc −ygt
+c )2/c2
+(22)
+Ωshape =
+X
+t=w,h
+(1 −e−ωt)θ, θ = 4
+(23)
+(
+ωw = hh ×
+|w−wgt|
+max(w,wgt)
+ωh = ww ×
+|h−hgt|
+max(h,hgt)
+(24)
+Where scale is the scale factor, which is related to the
+scale of the target in the dataset, and ww and hh are the
+weight coefficients in the horizontal and vertical directions
+respectively, whose values are related to the shape of the
+GT box. Its corresponding bounding box regression loss is
+as follows:
+LShape-IoU = 1 −IoU + distanceshape + 0.5 × Ωshape
+(25)
+C. Shape-IoU in Small Target
+1) Shape-Dot Distance: We integrate the idea of Shape-
+IoU into Dot Distance to obtain Shape-Dot Distance, which is
+defined as follows:
+D =
+q
+hh × (xc −xgt
+c )2 + ww × (yc −ygt
+c )2
+(26)
+S =
+v
+u
+u
+t
+PM
+i=1
+PNi
+j=1 wij × hij
+PM
+i=1 Ni
+(27)
+DotDshape = e−D
+S
+(28)
+2) Shape-NWD: Similarly, we integrate the idea of Shape-
+IoU into NWD to obtain Shape-NWD, which is defined as
+follows:
+B = (w −wgt)2 + (h −hgt)2
+weight2
+, weight = 2
+(29)
+D =
+q
+hh × (xc −xgt
+c )2 + ww × (yc −ygt
+c )2 + B
+(30)
+NWDshape = e−D
+C
+(31)
+IV. EXPERIMENTS
+A. PASCAL VOC on YOLOv8 and YOLOv7
+The PASCAL VOC dataset is one of the most popular
+datasets in the field of object detection, in this article we use
+the train and val of VOC2007 and VOC2012 as the training
+set including 16551 images, and the test of VOC2007 as
+the test set containing 4952 images. In this experiment, we
+choose the state-of-the-art one-stage detector YOLOv8s and
+YOLOv7-tiny to perform comparison experiments on the VOC
+dataset, and SIoU is chosen as the comparison method for the
+experiments. The experimental results are shown in TABLEI:
+AP50
+mAP50:95
+Yolov7+SIoU
+63.4
+37.3
+Yolov7+Shape-IoU
+63.9(+0.5)
+37.9(+0.6)
+Yolov8+SIoU
+69.5
+48.3
+Yolov8+Shape-IoU
+70.1(+0.6)
+48.8(+0.5)
+TABLE I: The performance of SIoU and Shape-IoU losses on
+Yolov7 and Yolov8.
+B. VisDrone2019 on YOLOv8
+VisDrone2019 is the most popular UAV aerial imagery
+dataset in the field of object detection, which contains a large
+number of small targets compared to the general dataset. In
+this experiment, YOLOv8s is chosen as the detector and the
+comparison method is SIoU. The experimental results are as
+follows:
+AP50
+mAP50:95
+Yolov8+SIoU
+38.8
+22.6
+Yolov8+Shape-IoU
+39.1(+0.3)
+22.8(+0.2)
+TABLE II: The performance of SIoU and Shape-IoU losses
+on Yolov8.
+
+===== PAGE 5 =====
+5
+C. AI-TOD on YOLOv5
+AI-TOD is a remote sensing image dataset, which is dif-
+ferent from general datasets in that it contains a significant
+amount of tiny targets, and the average size of the targets
+is only 12.8 pixels. In this experiment, YOLOv5s is chosen
+as the detector, and the comparison method is SIoU. The
+experimental results are shown in TABLEIII:
+AP50
+mAP50:95
+Yolov5+SIoU
+42.7
+18.1
+Yolov5+Shape-IoU
+44.3(+1.6)
+18.7(+0.6)
+TABLE III: The performance of SIoU and Shape-IoU losses
+on Yolov5.
+V. CONCLUSION
+In this article, we summarize the benefits and disadvantages
+of existing bounding box regression methods, pointing out that
+existing research methods focus on considering the geometric
+constraints between the GT box and the predicted box, while
+ignoring the influence of geometric factors such as the shape
+and scale of the bounding box itself on the regression results.
+Then, by analyzing the regression characteristics of the bound-
+ing boxes, we discovered rules in which the geometric factors
+of the bounding boxes themselves can affect the regression.
+Based on the above analysis, we propose the Shape-IoU
+method, which can focus on the shape and scale of the bound-
+ing box itself to calculate losses, thereby improving accuracy.
+Finally, a series of comparative experiments were conducted
+using the most advanced one-stage detector on datasets of
+different scales, and the experimental results showed that our
+method outperformed existing methods and achieved state-of-
+the-art performance.
+REFERENCES
+[1] R. Girshick, ”Fast R-CNN,” in Proceedings of the IEEE International
+Conference on Computer Vision, 2015, pp. 1440-1448.
+[2] J. Redmon, S. Divvala, R. Girshick, et al., ”You Only Look Once: Unified,
+Real-Time Object Detection,” in Proceedings of the IEEE Conference on
+Computer Vision and Pattern Recognition, 2016, pp. 779-788.
+[3] W. Liu, D. Anguelov, D. Erhan, et al., ”SSD: Single Shot Multibox
+Detector,” in Computer Vision–ECCV 2016: 14th European Conference,
+Amsterdam, The Netherlands, October 11–14, 2016, Proceedings, Part I,
+Springer International Publishing, 2016, pp. 21-37.
+[4] T. Y. Lin, P. Goyal, R. Girshick, et al., ”Focal Loss for Dense Object
+Detection,” in Proceedings of the IEEE International Conference on
+Computer Vision, 2017, pp. 2980-2988.
+[5] H. Law, J. Deng, ”CornerNet: Detecting Objects as Paired Keypoints,” in
+Proceedings of the European Conference on Computer Vision (ECCV),
+2018, pp. 734-750.
+[6] K. Duan, S. Bai, L. Xie, et al., ”CenterNet: Keypoint Triplets for Object
+Detection,” in Proceedings of the IEEE/CVF International Conference on
+Computer Vision, 2019, pp. 6569-6578.
+[7] Z. Tian, C. Shen, H. Chen, et al., ”FCOS: Fully Convolutional One-
+Stage Object Detection,” in Proceedings of the IEEE/CVF International
+Conference on Computer Vision, 2019, pp. 9627-9636.
+[8] J. Yu, Y. Jiang, Z. Wang, Z. Cao, and T. Huang, ”Unitbox: An advanced
+object detection network,” in Proceedings of the 24th ACM International
+Conference on Multimedia, 2016, pp. 516-520.
+[9] H. Rezatofighi, N. Tsoi, J. Gwak, A. Sadeghian, I. Reid, and S. Savarese,
+”Generalized Intersection Over Union: A Metric and a Loss for Bound-
+ing Box Regression,” in Proceedings of the IEEE/CVF Conference on
+Computer Vision and Pattern Recognition, 2019, pp. 658-666.
+[10] Z. Zheng, P. Wang, W. Liu, J. Li, R. Ye, D. Ren, ”Distance-IoU Loss:
+Faster and Better Learning for Bounding Box Regression,” in Proceedings
+of the AAAI Conference on Artificial Intelligence, vol. 34, no. 07, 2020,
+pp. 12993-13000.
+[11] Z. Gevorgyan, ”SIoU Loss: More Powerful Learning for Bounding Box
+Regression,” arXiv preprint arXiv:2205.12740, 2022.
+[12] Y.-F. Zhang, W. Ren, Z. Zhang, Z. Jia, L. Wang, and T. Tan, ”Focal and
+Efficient IOU Loss for Accurate Bounding Box Regression,” Neurocom-
+puting, vol. 506, pp. 146-157, 2022.
+[13] C. Xu, J. Wang, W. Yang, et al., ”Dot Distance for Tiny Object Detection
+in Aerial Images,” in Proceedings of the IEEE/CVF Conference on
+Computer Vision and Pattern Recognition, 2021, pp. 1192-1201.
+[14] C. Xu, J. Wang, W. Yang, et al., ”Detecting Tiny Objects in Aerial
+Images: A Normalized Wasserstein Distance and a New Benchmark,”
+ISPRS Journal of Photogrammetry and Remote Sensing, vol. 190, pp.
+79-93, 2022.

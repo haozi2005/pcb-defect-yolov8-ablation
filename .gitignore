@@ -1,0 +1,39 @@
+# Python / virtual environments
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+pcb_venv/
+
+# Generated dataset files (re-create with code/prepare_dataset.py and make_splits.py)
+data/pcb/images/
+data/pcb/labels/
+data/pcb/labels.cache
+data/pcb/splits/
+data/pcb/*.yaml
+data/pcb/prepare_summary.json
+data/pcb/split_summary.json
+data/pcb/group_assignments.txt
+data/VOC_PCB/
+data/raw/
+*.zip
+
+# Training and evaluation outputs
+runs/
+results/
+logs/
+figures/
+report/
+*.log
+
+# Keep only the bundled, checksum-pinned pretrained initialization weight
+*.pt
+*.pth
+!weights/yolov8n.pt
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
