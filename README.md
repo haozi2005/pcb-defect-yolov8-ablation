@@ -170,6 +170,13 @@ train_yolo.py 内部：默认读取随仓库 weights/yolov8n.pt；--p2 用 code/
 
 训练冒烟实测：在新 pcb_venv 中 E3 配置（--p2 --shape-iou --epochs 1 --batch 16 --workers 2 --seed 0）端到端完成，耗时约 200.7 秒并正常保存输出；日志中 P2 融合模型约 2.92M 参数。该次训练仅用于验证链路，已从交付工作区清理，不代表报告最终六组结果。
 
+**2026-12-27 本机 PowerShell 实拍补充记录。** 为给课程报告提供真实本机终端画面，重新在可见的 Windows Terminal（PowerShell 5.1，1734×927）中用新 pcb_venv 运行并直接抓取窗口，未绘制、拼接或重排任何终端内容。截图的逐张 SHA-256、时间和对应命令见课程附件 05_实验与代码/figures/powershell_real/README.md；这些 PNG 与 runs/、results/ 属本地产物，不提交 GitHub。
+
+- make_splits.py 真实完整输出：stems 10668，每类板号分配及 group/random 三个 split 的图片数、框数、每类框数、DONE 与 2026-12-24 归档一致；实际截图 SHA-256 aeab1397…。
+- 训练冒烟（--run repro_live_smoke_20261227_b4w0 --p2 --shape-iou --epochs 1 --batch 4 --workers 0 --seed 0）：本次主机后台程序较多、可用内存较低，先用 batch=16 时触发 CUDA OOM 自动降 batch 后主机 MemoryError，再用 batch=8、workers=2 时 OpenCV 增广内存不足；两次失败产物已清理。改用 batch=4、workers=0 后真实完成 1 epoch：2134/2134 batch，训练 9:39；results.csv 记 time=617.367s，终端 TRAIN_DONE seconds 682.2（含验证和保存）。训练末 box/cls/dfl=2.615/3.892/2.446，模型对 val 的自身验证 P=0.684、R=0.680、mAP50=0.721、mAP50-95=0.294，并保存 weights/best.pt、last.pt（各约6.3MB）。这是单 epoch、缩小批量的诊断，不是正式 E3；不得将它的指标填入表8或与正式结果比较。产物保留在 runs/repro_live_smoke_20261227_b4w0/，Git 忽略。
+- 归档 E3 best.pt 仅恢复到 runs/E3_archived_eval/weights/best.pt，SHA-256 c2916e3293486faea419c5633fb7043136537fa72a10e952751188a5e48fac4d。用新环境真实复评（test，1068图2204框，640）输出 results/E3_archive_reeval_20261227.json：mAP50=0.9745295424、mAP50-95=0.5113240726、mp=0.9654339157、mr=0.9685634067；界面四舍五入为0.965/0.969/0.975/0.511（P/R/mAP50/mAP50-95）。这只是归档权重复算，不是新训练。
+- 依赖的 Ultralytics 首次 AMP 自检需要下载辅助 yolo26n.pt（不用于训练）；本次网络重试后成功，之后已从 weights/ 移走该辅助文件，只保留初始化 yolov8n.pt。网络错误和上述两次失败不属于实验最终结果。
+
 ## 5. 测试集评估
 
 每条训练结束后，用对应权重评估。E0–E3、E5 使用默认 data/pcb/pcb_group.yaml；E4 必须显式传自己的随机划分。--out 必填；--name 只控制 results/val_runs 下的临时评估目录名。
@@ -200,7 +207,7 @@ benchmark.py 默认依次测 E0–E5（--runs 可指定名单）；仅读取 gro
 - **uv 报 No virtual environment found**：uv pip install 缺少 --python；用 --python .\pcb_venv\Scripts\python.exe 或先激活，不要误装 --system。安装成功但日志有 Failed to hardlink files; falling back to full copy 只是缓存硬链接回退，不影响功能。
 - **eval_test.py 报 the following arguments are required: --out**：评估必须给输出 JSON 路径，例如 --out results\E3_p2_shapeiou_group_test.json；训练权重路径必须确实存在，清理后的工作区或新克隆仓库没有训练好的 best.pt，需先训练。
 - **数据路径含中文**：新脚本用 pathlib 和 __file__ 定位，已在含中文的课程路径实测。旧版硬编码 pcb_work 的脚本仅是历史实验过程，不再作为入口；若历史上出现过路径兼容问题，可设置环境变量 PCB_ROOT 指向仓库的纯 ASCII 副本/联接，或直接用当前版本。
-- **Windows DataLoader / shared memory 或内存报错**：16 GB 机器稳定值 workers=2；不要用 workers=8，曾遇 shm.dll WinError 1114。8 GB 显存 batch=16、imgsz=640 实测可运行，不要同时开其他占显存程序。
+- **Windows DataLoader / shared memory 或内存报错**：16 GB 机器空闲时 8 GB 显存 batch=16、imgsz=640、workers=2 曾实测可运行；不要用 workers=8，曾遇 shm.dll WinError 1114。若同时开有较多其他程序导致可用内存不足，可出现 CUDA OOM / cv2 Insufficient memory；正式六组仍应以表3配置在空闲主机重跑，不要拿为冒烟临时降低 batch/workers 的数值充当正式指标。
 - **想核对环境或类别统计**：分别运行 code\env_report.py、code\data_stats.py；想确认 Shape-IoU 未写错，运行 code\verify_shapeiou.py。
 
 ## 8. 复现实验记录（2026-12-24，student-local）
