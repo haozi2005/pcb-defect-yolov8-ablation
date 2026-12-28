@@ -20,11 +20,11 @@ data/raw/
 *.zip
 
 # Training and evaluation outputs
-runs/
-results/
-logs/
-figures/
-report/
+/runs/
+/results/
+/logs/
+/figures/
+/report/
 *.log
 
 # Keep only the bundled, checksum-pinned pretrained initialization weight

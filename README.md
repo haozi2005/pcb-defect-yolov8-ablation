@@ -6,7 +6,9 @@
 
 > **复现范围和结果来源（请先读）**
 >
-> 报告表 7–表 11 的六组完整 100-epoch 测试指标和图 4–图 13 的日志、曲线与结果图，取自**原实验的归档记录**。交付前已在新搭建的独立环境 pcb_venv 中重做数据转换、两套划分、Shape-IoU 数值校验、E3 端到端 1-epoch 训练冒烟、归档 E3 权重的测试集复评以及推理速度基准；**六组 100-epoch 并未在新建环境中全部重训**，也没有把旧结果改写成新环境重训所得。若需要全部最终指标与图均由当前环境从头生成，请按本文命令重跑六组（RTX 4060 Laptop 8 GB 上预计十余小时）。1-epoch 冒烟仅验证链路，不进入报告指标。
+> 截至 2026-12-28，报告表 7–表 11 的六组完整 100-epoch 测试指标和图 9–图 13 的结果图仍取自**原实验的归档记录**；2026-12-27 的冒烟只是诊断，不进入最终指标。六组正式 100-epoch **尚未**在新建 pcb_venv 中全部重训；没有把旧结果改写成新环境重训所得。若需要全部最终指标与图均由当前环境从头生成，可按下方 2026-12-28 新增的逐任务脚本重跑六组（RTX 4060 Laptop 8 GB 上预计合计约 19 小时）。
+>
+> **2026-12-28 更新：** (1) 报告图 1 已改为用 draw.io 32.8 制作的可编辑原生图，源码与导出件在 [docs/figures/](docs/figures/)，生成器为 `docs/figures/build_fig1_drawio.py`；新图按实际宽度缩放后的通道列出 P2–P5、新增 L16–18 红色支路、Detect 输入 [18,21,24,27] 与 34,000 anchor 点。(2) 新增 [run_tasks/](run_tasks/)：17 个双击启动的 `.cmd`、带状态/日志/防止误覆盖的 `run_task.ps1`、真实窗口截图助手 `capture_screen.ps1` 和中文说明 `README_逐任务运行.md`。正式脚本只使用 pcb_venv 从原始 VOC 数据重新生成新 data、六个新 run、新测试与 benchmark，并把真实窗口截图存入本地 logs；不会读取归档指标，亦不会自动改写报告。完整说明见该目录 README。(3) `code/eval_test.py` 新增可选 `--plots`，用于正式 E3 评估同时保存 PR/F1 曲线；`code/build_formal_assets.py` 仅从本次新输出生成图 2、图 9–13 候选和 `manifest.json` / `formal_results.md`。正式重跑尚未启动，当前最终报告除图 1 与 §3.7/附录 A 的课程知识模块表述外，其余结果仍为归档范围。
 
 ## 实验设计
 
@@ -53,9 +55,12 @@ VOC_PCB 全量：10,668 张图、21,664 个框，6 类：missing_hole、mouse_bi
 │  ├─ verify_shapeiou.py         # Shape-IoU 与官方参考实现数值对照
 │  ├─ shape_iou_loss.py          # Shape-IoU 纯 PyTorch 实现
 │  ├─ train_yolo.py              # 训练入口（--p2 / --shape-iou / --data / --seed 等）
-│  ├─ eval_test.py               # 测试集指标、逐类指标与混淆矩阵 JSON
+│  ├─ eval_test.py               # 测试集指标、逐类指标与混淆矩阵 JSON（--plots 可另存曲线）
 │  ├─ benchmark.py               # 参数量 / GFLOPs / 权重大小 / 推理延迟与 FPS
+│  ├─ build_formal_assets.py     # 只读本次新输出，生成新图2/图9–13候选、manifest与结果清单
 │  └─ yolov8n-{base,p2}.yaml     # 基线（3 个检测尺度）与 P2（4 个检测尺度）结构
+├─ docs/figures/                 # 报告图1可编辑源码：build_fig1_drawio.py、fig1_yolov8n_p2.{drawio,png,svg,pdf}
+├─ run_tasks/                    # 正式重跑逐任务启动器、真实窗口截图助手、状态面板与中文说明
 ├─ data/pcb/                     # 生成物，被 .gitignore 排除；随课程附件提供
 │  ├─ images/  labels/           # 10,668 对 YOLO 图像与标签
 │  ├─ pcb_group.yaml  pcb_random.yaml
@@ -63,8 +68,10 @@ VOC_PCB 全量：10,668 张图、21,664 个框，6 类：missing_hole、mouse_bi
 │  └─ prepare_summary.json  split_summary.json  group_assignments.txt
 ├─ weights/yolov8n.pt            # 仅初始化权重，不是训练后的 best.pt
 ├─ refs/                         # Shape-IoU 官方参考文本/论文
-├─ runs/                         # 训练后生成；每个 run 的 weights、results.csv、曲线
-├─ results/                      # 评估 JSON、benchmark.json、val_runs
+├─ runs/                         # 本地生成（Git 忽略）；每个 run 的 weights、results.csv、曲线
+├─ results/                      # 本地生成（Git 忽略）；评估 JSON、benchmark.json、val_runs
+├─ logs/                         # 本地生成（Git 忽略）；逐任务状态、stdout/stderr、真实窗口截图
+├─ figures/formal/<tag>/         # 本地新正式资产与截图清单（Git 忽略），不混用旧归档
 ├─ requirements.txt              # 当前 pcb_venv 的完整锁定依赖（42 行）
 ├─ NOTICE.md                     # 第三方组件与数据归属
 ├─ LICENSE                       # GNU AGPL v3（见 NOTICE.md）

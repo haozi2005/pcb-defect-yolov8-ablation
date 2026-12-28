@@ -24,6 +24,7 @@ def main():
     ap.add_argument("--name", default="evaltmp", help="Ultralytics val run directory name")
     ap.add_argument("--device", default="0")
     ap.add_argument("--workers", type=int, default=0)
+    ap.add_argument("--plots", action="store_true", help="also save Ultralytics PR/F1/confusion plots under results/val_runs/<name>")
     a = ap.parse_args()
 
     weights = resolve_local(a.weights)
@@ -37,7 +38,7 @@ def main():
     from ultralytics import YOLO
     model = YOLO(str(weights))
     m = model.val(data=str(data), split=a.split, imgsz=a.imgsz, batch=a.batch, device=a.device, workers=a.workers,
-                  plots=False, project=(ROOT_DIR / "results" / "val_runs").as_posix(), name=a.name, exist_ok=True,
+                  plots=bool(a.plots), project=(ROOT_DIR / "results" / "val_runs").as_posix(), name=a.name, exist_ok=True,
                   verbose=True, save_json=False)
     names = [model.names[i] for i in range(len(model.names))] if isinstance(model.names, dict) else list(model.names)
     res = {
