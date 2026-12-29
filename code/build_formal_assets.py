@@ -50,7 +50,7 @@ for r in RUNS:
     rows = [{k.strip(): (v.strip() if isinstance(v, str) else v) for k, v in row.items()} for row in rows]
     if len(rows) != 100:
         raise SystemExit("ERROR %s results.csv has %d epoch rows; formal run requires 100" % (r, len(rows)))
-for p in [DATA / "prepare_summary.json", DATA / "split_summary.json", DATA / "pcb_group.yaml", DATA / "pcb_random.yaml", RES / "benchmark.json"]:
+for p in [DATA / "prepare_summary.json", DATA / "splits" / "split_summary.json", DATA / "pcb_group.yaml", DATA / "pcb_random.yaml", RES / "benchmark.json"]:
     if not p.is_file():
         raise SystemExit("ERROR missing fresh formal prerequisite: %s" % p)
 

@@ -248,18 +248,25 @@ try {
     elseif ($Task -eq '02_make_splits') {
       Require-Done '01_prepare_dataset'
       $dataDir = Join-Path $ProjectRoot 'data\pcb'
-      if (Test-Path -LiteralPath (Join-Path $dataDir 'splits')) { Move-Quarantine (Join-Path $dataDir 'splits') 'splits_partial' }
-      foreach ($n in @('pcb_group.yaml','pcb_random.yaml','split_summary.json')) { $p=Join-Path $dataDir $n; if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force } }
+      $splitsDir = Join-Path $dataDir 'splits'
+      # prepare_dataset.py creates an EMPTY splits directory on a clean run: keep it.
+      # Quarantine only a non-empty splits directory left by a failed make_splits attempt.
+      if (Test-Path -LiteralPath $splitsDir) {
+        $oldSplitFiles = @(Get-ChildItem -LiteralPath $splitsDir -Force)
+        if ($oldSplitFiles.Count -gt 0) { Move-Quarantine $splitsDir 'splits_partial' }
+      }
+      Ensure-Dir $splitsDir
+      foreach ($n in @('pcb_group.yaml','pcb_random.yaml')) { $p=Join-Path $dataDir $n; if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force } }
       # group_assignments lives inside splits/ and is moved with it.
       Write-Host '[02] 从新生成的数据重新计算 group 与 random 划分（约 2 分钟）...' -ForegroundColor Yellow
       $script:PeriodicJob = Start-CaptureJob 35 45 8
       $rc = Run-PythonLogged @('code\make_splits.py') $script:TaskLog
       Stop-CaptureJob $script:PeriodicJob; $script:PeriodicJob = $null
       if ($rc -ne 0) { throw ('make_splits.py 退出码 ' + $rc) }
-      foreach ($n in @('pcb_group.yaml','pcb_random.yaml','split_summary.json','splits\group_assignments.txt','splits\group_test.txt','splits\random_test.txt')) {
+      foreach ($n in @('pcb_group.yaml','pcb_random.yaml','splits\split_summary.json','splits\group_assignments.txt','splits\group_test.txt','splits\random_test.txt')) {
         $p=Join-Path $dataDir $n; if (-not (Test-Path -LiteralPath $p)) { throw ('split 产物缺失：' + $p) }
       }
-      $script:Extra['artifact'] = (Join-Path $dataDir 'split_summary.json')
+      $script:Extra['artifact'] = (Join-Path $dataDir 'splits\split_summary.json')
     }
     elseif ($Task -match '^0[3-8]_train_E[0-5]$') {
       Require-Done '02_make_splits'

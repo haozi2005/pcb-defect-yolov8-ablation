@@ -29,6 +29,8 @@ def main():
     ap.add_argument("--out", default=str(DATA_DIR), help="processed dataset folder (images/, labels/)")
     a = ap.parse_args()
     out = resolve_local(a.out)
+    # Be self-contained: a fresh prepare_dataset output may not yet contain splits/.
+    (out / "splits").mkdir(parents=True, exist_ok=True)
 
     stems = sorted(os.path.splitext(f)[0] for f in os.listdir(out / "images") if f.endswith(".jpg"))
     print("stems", len(stems))
