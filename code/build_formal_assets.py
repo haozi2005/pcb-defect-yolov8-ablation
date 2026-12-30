@@ -86,7 +86,7 @@ plt.close()
 # ---------- training curves and per-run training summary -------------------
 train_summary = {}
 fig, ax = plt.subplots(1, 2, figsize=(11, 4.0), dpi=180)
-for r in ["E0_base_group", "E1_p2_group", "E2_shapeiou_group", "E3_p2_shapeiou_group", "E5_p2_shapeiou_s1"]:
+for r in RUNS:
     rd = RUNROOT / r
     with open(rd / "results.csv", newline="", encoding="utf-8-sig") as f:
         rows = [{k.strip(): v.strip() for k, v in row.items()} for row in csv.DictReader(f)]
@@ -106,8 +106,9 @@ for r in ["E0_base_group", "E1_p2_group", "E2_shapeiou_group", "E3_p2_shapeiou_g
                         "val_mAP50_at_best_fitness_epoch": m50[best], "val_mAP50_95_at_best_fitness_epoch": m95[best],
                         "final_val_mAP50": m50[-1], "final_val_mAP50_95": m95[-1],
                         "last_train_losses": {k: float(rows[-1][k]) for k in ["train/box_loss", "train/cls_loss", "train/dfl_loss"]}}
-    ax[0].plot(ep, m50, color=COL[r], label=LAB[r], lw=1.25)
-    ax[1].plot(ep, m95, color=COL[r], label=LAB[r], lw=1.25)
+    if r != "E4_base_random":  # random-split E4 is a leakage control, not drawn with group-validation curves
+        ax[0].plot(ep, m50, color=COL[r], label=LAB[r], lw=1.25)
+        ax[1].plot(ep, m95, color=COL[r], label=LAB[r], lw=1.25)
 ax[0].set_xlabel("epoch"); ax[0].set_ylabel("val mAP50"); ax[0].set_title("(a) 验证集 mAP50 随训练变化")
 ax[1].set_xlabel("epoch"); ax[1].set_ylabel("val mAP50-95"); ax[1].set_title("(b) 验证集 mAP50-95 随训练变化")
 ax[1].legend(fontsize=8, loc="lower right")
@@ -156,7 +157,10 @@ cm = np.asarray(res["E3_p2_shapeiou_group"]["confusion_matrix"], dtype=float)
 if cm.shape != (7, 7):
     raise SystemExit("ERROR E3 confusion matrix shape %s, expected (7,7)" % (cm.shape,))
 names = CLS + ["background"]
-cmn = cm / np.maximum(cm.sum(1, keepdims=True), 1)
+# Ultralytics stores matrix[predicted, true] (metrics.py: self.matrix[p][t] += 1).
+# Transpose for display so rows are TRUE classes and columns are PREDICTED classes, then normalize each true-class row.
+cm_true_pred = cm.T
+cmn = cm_true_pred / np.maximum(cm_true_pred.sum(1, keepdims=True), 1)
 fig, ax = plt.subplots(figsize=(6.6, 5.4), dpi=180)
 im = ax.imshow(cmn, cmap="Blues", vmin=0, vmax=1)
 ax.set_xticks(range(7)); ax.set_xticklabels(names, rotation=45, ha="right", fontsize=8.5)
@@ -166,7 +170,7 @@ for i in range(7):
         v = cmn[i, j]
         ax.text(j, i, "%.2f" % v if v >= 0.005 else "", ha="center", va="center", fontsize=7.5, color="white" if v > 0.5 else "black")
 ax.set_xlabel("预测类别"); ax.set_ylabel("真实类别")
-ax.set_title("E3（+P2+Shape-IoU）在测试集上的归一化混淆矩阵")
+ax.set_title("E3（+P2+Shape-IoU）在测试集上的归一化混淆矩阵（按真实类归一化）")
 plt.tight_layout()
 plt.savefig(OUT / "fig11_confusion_e3.png", facecolor="white")
 plt.close()
@@ -235,11 +239,13 @@ for r in RUNS:
                        "delta_mAP50_pp_vs_same_split_baseline": (j["mAP50"] - base["mAP50"]) * 100,
                        "delta_mAP50_95_pp_vs_same_split_baseline": (j["mAP50_95"] - base["mAP50_95"]) * 100,
                        "per_class": j["per_class"]}
-cm_info = {"raw_matrix_rows_true_cols_pred": cm.tolist(), "row_sums": cm.sum(1).tolist(), "col_sums": cm.sum(0).tolist(),
-           "normalized": cmn.tolist(),
-           "diag_recall_percent": {CLS[i]: 100 * cm[i, i] / max(cm[i].sum(), 1) for i in range(6)},
-           "missed_as_background": {CLS[i]: cm[i, 6] for i in range(6)},
-           "background_false_positive_as_class": {CLS[j]: cm[6, j] for j in range(6)}}
+cm_info = {"orientation": "ultralytics raw is [predicted, true]; display and normalized are [true, predicted]",
+           "ultralytics_raw_rows_pred_cols_true": cm.tolist(), "row_sums_predicted": cm.sum(1).tolist(), "col_sums_true": cm.sum(0).tolist(),
+           "display_rows_true_cols_pred": cm_true_pred.tolist(), "normalized_rows_true": cmn.tolist(),
+           "true_instances_per_class_including_background": {names[i]: float(cm[:, i].sum()) for i in range(7)},
+           "diag_recall_percent": {CLS[i]: 100 * cm[i, i] / max(cm[:, i].sum(), 1) for i in range(6)},
+           "missed_as_background": {CLS[i]: cm[6, i] for i in range(6)},
+           "background_false_positive_as_class": {CLS[j]: cm[j, 6] for j in range(6)}}
 shots = []
 for p in sorted((ROOT / "logs" / TAG / "screenshots").glob("*.png")):
     with Image.open(p) as im:

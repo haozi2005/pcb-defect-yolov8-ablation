@@ -47,7 +47,7 @@ RTX 4060 Laptop 8 GB、空闲主机、表 3 正式配置 `epochs=100, imgsz=640,
 
 ## 暂停与断点续训（E5）
 
-2026-12-30 实际使用：E5 在完成 **52/100 epoch** 后按用户要求暂停。训练进程树已停止并释放显存，完整 checkpoint 保存在 `runs/E5_p2_shapeiou_s1/weights/last.pt`，并以 `paused_20261230_173615_epoch52.pt` 备份（SHA-256 `84d7bef9216e11b518ae1a76f7955525ca1c2ccd88acd117954528e697fa0512`）。原始训练段 CSV 时间 4960.88 s 记在 `runs/E5_p2_shapeiou_s1/pause_history.json`。已完成的 52 行 CSV 和当次最佳权重 `best.pt` 保留。
+2026-12-30 实际使用：E5 在完成 **52/100 epoch** 后按用户要求暂停；随后用户于19:06双击 `08R_resume_E5.cmd` 成功原生续训，20:23完成余下至100 epoch，状态已为 `completed`，09–16全部跑通，最终报告也已更新为正式重跑版。以下为暂停时留存说明。训练进程树已停止并释放显存，完整 checkpoint 保存在 `runs/E5_p2_shapeiou_s1/weights/last.pt`，并以 `paused_20261230_173615_epoch52.pt` 备份（SHA-256 `84d7bef9216e11b518ae1a76f7955525ca1c2ccd88acd117954528e697fa0512`）。原始训练段 CSV 时间 4960.88 s 记在 `runs/E5_p2_shapeiou_s1/pause_history.json`。已完成的 52 行 CSV 和当次最佳权重 `best.pt` 保留。
 
 - **继续时双击 `08R_resume_E5.cmd`，不要再次点击 `08_train_E5.cmd`。** 原脚本现在检测到 `paused` 会拒绝从头开始，避免覆盖已有52个 epoch。
 - 续训使用 Ultralytics 8.4.152 原生 resume：从 `last.pt` 恢复 EMA 权重、优化器动量/状态、AMP scaler、已完成的 epoch、学习率调度与 `best_fitness`；同时仍会先打上 Shape-IoU 补丁，并核对 checkpoint 确认是 P2 架构、训练参数为 `seed=1, epochs=100, imgsz=640, batch=16` 等。日志会打印 `RESUME_CHECKPOINT ... completed_epochs 52`、`RESUME_STATE optimizer=True ema=True scaler=True`、`Resuming training ... from epoch 53 to 100`。
