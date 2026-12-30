@@ -59,7 +59,9 @@ $script:Stopwatch = [Diagnostics.Stopwatch]::StartNew()
 if (Test-Path -LiteralPath $script:StatusFile) {
   try {
     $prev = Get-Content -LiteralPath $script:StatusFile -Raw -Encoding UTF8 | ConvertFrom-Json
-    if ($prev.state -eq 'completed') {
+    # 02_make_splits is intentionally manually repeatable (e.g. to record a clean successful run).
+    # All other completed tasks keep strict protection against accidental overwrite.
+    if ($prev.state -eq 'completed' -and $Task -ne '02_make_splits') {
       Write-Host ''
       Write-Host ('[已完成] ' + $Task + ' 已于 ' + $prev.finished_at + ' 成功完成，本次不会覆盖或重复运行。') -ForegroundColor Green
       if ($m.Next) { Write-Host ('下一步：请双击 ' + $m.Next + '.cmd') -ForegroundColor Cyan }
@@ -251,16 +253,18 @@ try {
       Require-Done '01_prepare_dataset'
       $dataDir = Join-Path $ProjectRoot 'data\pcb'
       $splitsDir = Join-Path $dataDir 'splits'
-      # prepare_dataset.py creates an EMPTY splits directory on a clean run: keep it.
-      # Quarantine only a non-empty splits directory left by a failed make_splits attempt.
+      # 02 is deliberately repeatable on every double-click. A completed splits directory is NOT a failed
+      # residue: keep it in place, regenerate the same deterministic files in place, and overwrite by name.
       if (Test-Path -LiteralPath $splitsDir) {
-        $oldSplitFiles = @(Get-ChildItem -LiteralPath $splitsDir -Force)
-        if ($oldSplitFiles.Count -gt 0) { Move-Quarantine $splitsDir 'splits_partial' }
+        $existingSplitFiles = @(Get-ChildItem -LiteralPath $splitsDir -Force)
+        if ($existingSplitFiles.Count -gt 0) {
+          Write-Host '[02] 检测到已有划分文件：本次是手动重复运行，将使用新 data/pcb 原地重算并覆盖同名输出，不移动、不删除现有目录。' -ForegroundColor Yellow
+        }
       }
       Ensure-Dir $splitsDir
+      # Remove only the two YAML roots that make_splits regenerates; txt/summary are overwritten by the script.
       foreach ($n in @('pcb_group.yaml','pcb_random.yaml')) { $p=Join-Path $dataDir $n; if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force } }
-      # group_assignments lives inside splits/ and is moved with it.
-      Write-Host '[02] 从新生成的数据重新计算 group 与 random 划分（约 2 分钟）...' -ForegroundColor Yellow
+      Write-Host '[02] 从新生成的数据重新计算 group 与 random 划分（约 1–2 分钟）...' -ForegroundColor Yellow
       $script:PeriodicJob = Start-CaptureJob 35 45 8
       $rc = Run-PythonLogged @('code\make_splits.py') $script:TaskLog
       Stop-CaptureJob $script:PeriodicJob; $script:PeriodicJob = $null
