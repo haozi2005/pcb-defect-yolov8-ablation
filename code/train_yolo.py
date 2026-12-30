@@ -45,6 +45,7 @@ def resolve_pretrained(explicit=None, required=True):
 def build_parser():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--run", required=True, help="run directory name under runs/")
+    p.add_argument("--resume-from", default=None, help="continue an interrupted run from its validated last.pt (optimizer/EMA/scaler/epoch state are restored; pass the same --p2/--shape-iou flags)")
     p.add_argument("--p2", action="store_true", help="add the stride-4 P2 detection head")
     p.add_argument("--shape-iou", action="store_true", help="replace bbox_iou with Shape-IoU (scale=0)")
     p.add_argument("--data", default="data/pcb/pcb_group.yaml", help="dataset YAML (relative to project root)")
@@ -94,12 +95,42 @@ def main():
     from ultralytics import YOLO
     print("torch", torch.__version__, "cuda", torch.cuda.is_available(), flush=True)
 
+    resume_path = None
+    if a.resume_from:
+        resume_path = resolve_local(a.resume_from)
+        if not resume_path.is_file():
+            raise SystemExit("ERROR resume checkpoint not found: %s" % resume_path)
+        ck = torch.load(str(resume_path), map_location="cpu", weights_only=False)
+        saved = ck.get("train_args", {})
+        done_epochs = int(ck.get("epoch", -1)) + 1
+        if ck.get("optimizer") is None or ck.get("ema") is None or ck.get("scaler") is None or done_epochs < 1:
+            raise SystemExit("ERROR not a resumable training checkpoint (optimizer/EMA/scaler/epoch missing): %s" % resume_path)
+        if done_epochs >= int(saved.get("epochs", 100)):
+            raise SystemExit("ERROR checkpoint already completed %d epochs" % done_epochs)
+        saved_model = str(saved.get("model", "")).replace("\\", "/")
+        is_p2 = saved_model.endswith("yolov8n-p2.yaml")
+        if bool(a.p2) != is_p2:
+            raise SystemExit("ERROR resume architecture mismatch: --p2=%s but checkpoint model=%s" % (a.p2, saved_model))
+        print("RESUME_CHECKPOINT", resume_path.as_posix(), "completed_epochs", done_epochs, "of", saved.get("epochs"))
+        print("RESUME_STATE optimizer=%s ema=%s scaler=%s best_fitness=%s" % (ck.get("optimizer") is not None, ck.get("ema") is not None, ck.get("scaler") is not None, ck.get("best_fitness")), flush=True)
+        for k in ("data", "imgsz", "epochs", "batch", "workers", "seed", "optimizer", "lr0", "lrf", "momentum", "weight_decay", "warmup_epochs", "mosaic", "close_mosaic", "cos_lr", "deterministic", "amp", "plots", "project", "name"):
+            print("RESUME_SAVED_ARG", k, saved.get(k), flush=True)
+        del ck
+        print("NOTE resumed run restores optimizer/EMA/scaler/epoch/best_fitness; remaining epoch RNG uses native Ultralytics resume.", flush=True)
+
     if a.shape_iou:
         import ultralytics.utils.loss as uloss
         sys.path.insert(0, str(CODE_DIR))
         import shape_iou_loss
         uloss.bbox_iou = shape_iou_loss.shape_iou
         print("PATCHED bbox_iou -> Shape-IoU (scale=0.0)", flush=True)
+
+    if resume_path is not None:
+        model = YOLO(resume_path.as_posix())
+        print("RESUME_MODEL_LOADED from", resume_path.as_posix(), flush=True)
+        model.train(resume=True)
+        print("TRAIN_RESUMED_DONE seconds_segment", round(time.time() - t0, 1), flush=True)
+        return
 
     if a.p2:
         model = YOLO((CODE_DIR / "yolov8n-p2.yaml").as_posix())

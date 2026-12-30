@@ -45,6 +45,17 @@ RTX 4060 Laptop 8 GB、空闲主机、表 3 正式配置 `epochs=100, imgsz=640,
 - **本次真实截图**：`logs\formal_20261228\screenshots\*.png`。由 `capture_screen.ps1` 对实际可见窗口做屏幕截图，仅保存 PNG，没有重绘、拼接、文字叠加或裁剪；捕获日志 `_capture.log` 记录每次成功/跳过及屏幕坐标。文件名中的 `_start_`、`_periodic_`、`_complete_`、`_failed_` 表示时机。
 - 截图属本次真实运行证据，位于被 Git 忽略的日志目录，不提交公开仓库。旧诊断证据已由 00 移入课程归档，不会被新截图混入；最终报告里的旧图在自动重写前仍保留其文件字节，直到我们整体替换。
 
+## 暂停与断点续训（E5）
+
+2026-12-30 实际使用：E5 在完成 **52/100 epoch** 后按用户要求暂停。训练进程树已停止并释放显存，完整 checkpoint 保存在 `runs/E5_p2_shapeiou_s1/weights/last.pt`，并以 `paused_20261230_173615_epoch52.pt` 备份（SHA-256 `84d7bef9216e11b518ae1a76f7955525ca1c2ccd88acd117954528e697fa0512`）。原始训练段 CSV 时间 4960.88 s 记在 `runs/E5_p2_shapeiou_s1/pause_history.json`。已完成的 52 行 CSV 和当次最佳权重 `best.pt` 保留。
+
+- **继续时双击 `08R_resume_E5.cmd`，不要再次点击 `08_train_E5.cmd`。** 原脚本现在检测到 `paused` 会拒绝从头开始，避免覆盖已有52个 epoch。
+- 续训使用 Ultralytics 8.4.152 原生 resume：从 `last.pt` 恢复 EMA 权重、优化器动量/状态、AMP scaler、已完成的 epoch、学习率调度与 `best_fitness`；同时仍会先打上 Shape-IoU 补丁，并核对 checkpoint 确认是 P2 架构、训练参数为 `seed=1, epochs=100, imgsz=640, batch=16` 等。日志会打印 `RESUME_CHECKPOINT ... completed_epochs 52`、`RESUME_STATE optimizer=True ema=True scaler=True`、`Resuming training ... from epoch 53 to 100`。
+- 续训只需完成剩余约48个 epoch，预计约1.3小时；继续时同样保持窗口在前台可见。原训练进程被停止时正在第53个 epoch 前半段，因此该未完成 epoch 不保存、恢复时从第53个 epoch 重新开始；这符合 Ultralytics 逐 epoch 保存机制。
+- 已实际启动验证：恢复后的训练进入第53个 epoch，显存正常使用并显示真实 batch 进度；验证后终止，`last.pt` 仍完整为 epoch52。正式继续请由用户点击新的 `08R_resume_E5.cmd`。
+- 如果续训后再次中断，仍双击 `08R_resume_E5.cmd`，会使用当时最新的 `last.pt`。全部到达100 epoch并通过校验后，状态文件仍写回 `08/_train_E5` 的 `completed`，下一步照常是 `09_eval_E0.cmd`。
+- **报告时间口径：** 原生 resume 会把新一段的 CSV `time` 从零计；因此 E5 总训练时间应为 `pause_history.json` 中的暂停前 4960.88 s 加续训段最终 CSV 时间。`code/build_formal_assets.py` 已自动做此累计，续训后的状态也会分别记录两段。由于原生 resume 不保存数据加载器的 Python 随机数状态，剩余 epoch 的随机增强顺序不会与“从未中断”严格逐样本相同；网络/优化器/EMA状态是连续的，结果仍属于本次正式 E5 seed=1。
+
 ## 跑完之后：替换报告仍需人工核对
 
 任务 16 只负责**生成新资产**，输出在 `05_实验与代码\figures\formal\formal_20261228\`：

@@ -33,6 +33,7 @@ $Meta = [ordered]@{
   '06_train_E3'           = @{ Title='正式训练 E3：+P2+Shape-IoU · group · seed=0'; Eta='约 2.5–3.5 小时'; Next='07_train_E4'; Run='E3_p2_shapeiou_group'; Extra=@('--p2','--shape-iou'); Seed='0' }
   '07_train_E4'           = @{ Title='正式训练 E4：YOLOv8n 基线 · random 对照 · seed=0'; Eta='约 1.6–2.5 小时'; Next='08_train_E5'; Run='E4_base_random'; Extra=@('--data','data/pcb/pcb_random.yaml'); Seed='0' }
   '08_train_E5'           = @{ Title='正式训练 E5：+P2+Shape-IoU · group · seed=1'; Eta='约 2.5–3.5 小时'; Next='09_eval_E0'; Run='E5_p2_shapeiou_s1'; Extra=@('--p2','--shape-iou'); Seed='1' }
+  '08R_resume_E5'         = @{ Title='从 last.pt 原生断点续训 E5（保留优化器/EMA/scaler/epoch，继续剩余 epoch）'; Eta='约 1.3 小时（从第52个epoch后继续）'; Next='09_eval_E0'; Run='E5_p2_shapeiou_s1'; Extra=@(); Seed='1' }
   '09_eval_E0'            = @{ Title='测试集评估 E0（group test，1068 图）'; Eta='约 30–60 秒'; Next='10_eval_E1'; Run='E0_base_group'; Short='E0'; Extra=@() }
   '10_eval_E1'            = @{ Title='测试集评估 E1（group test）'; Eta='约 30–60 秒'; Next='11_eval_E2'; Run='E1_p2_group'; Short='E1'; Extra=@() }
   '11_eval_E2'            = @{ Title='测试集评估 E2（group test）'; Eta='约 30–60 秒'; Next='12_eval_E3'; Run='E2_shapeiou_group'; Short='E2'; Extra=@() }
@@ -49,7 +50,8 @@ if (-not $Meta.Contains($Task)) {
 }
 $m = $Meta[$Task]
 $script:TaskLog = Join-Path $LogDir ($Task + '.log')
-$script:StatusFile = Join-Path $StatusDir ($Task + '.json')
+# The resume launcher finishes the SAME formal task 08 and therefore updates its status file.
+$script:StatusFile = if ($Task -eq '08R_resume_E5') { Join-Path $StatusDir '08_train_E5.json' } else { Join-Path $StatusDir ($Task + '.json') }
 $script:StartedAt = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ssK')
 $script:Stopwatch = [Diagnostics.Stopwatch]::StartNew()
 
@@ -268,8 +270,63 @@ try {
       }
       $script:Extra['artifact'] = (Join-Path $dataDir 'splits\split_summary.json')
     }
+    elseif ($Task -eq '08R_resume_E5') {
+      Require-Done '02_make_splits'
+      $run = 'E5_p2_shapeiou_s1'
+      $runDir = Join-Path $ProjectRoot ('runs\' + $run)
+      $resumeRel = 'runs\' + $run + '\weights\last.pt'
+      $resumeAbs = Join-Path $runDir 'weights\last.pt'
+      $best = Join-Path $runDir 'weights\best.pt'
+      $csv = Join-Path $runDir 'results.csv'
+      $argsYaml = Join-Path $runDir 'args.yaml'
+      foreach ($p in @($resumeAbs,$best,$csv,$argsYaml)) { if (-not (Test-Path -LiteralPath $p)) { throw ('续训所需文件缺失：' + $p) } }
+      $preLines = @(Get-Content -LiteralPath $csv | Where-Object { $_.Trim() -ne '' })
+      $preEpochs = $preLines.Count - 1
+      if ($preEpochs -ge 100) { throw ('E5 的 results.csv 已完成 ' + $preEpochs + ' 个 epoch；无需续训。') }
+      $histPath = Join-Path $runDir 'pause_history.json'
+      $priorCsv = 0.0; $origStart = $script:StartedAt
+      if (Test-Path -LiteralPath $histPath) {
+        $histObj = Get-Content -LiteralPath $histPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        $priorCsv = [double]$histObj.prior_segment_elapsed_seconds_for_final_total
+        if ($histObj.paused_segments -and $histObj.paused_segments[0].started_at) { $origStart = [string]$histObj.paused_segments[0].started_at }
+      }
+      Write-Host ('[断点续训] run=' + $run + '；已有 epoch=' + $preEpochs + '；从 checkpoint 内 epoch/优化器/EMA/scaler/best_fitness 原生恢复，不重新初始化权重。') -ForegroundColor Yellow
+      Write-Host '[提示] 不要点 08_train_E5.cmd（那是从头训练，会检测到 paused 并拒绝）；请保持本窗口可见并留在前台，直到100 epoch与最终验证结束。' -ForegroundColor Yellow
+      Write-Host ''
+      $argsList = @('code\train_yolo.py','--run',$run,'--p2','--shape-iou','--seed','1','--resume-from',$resumeRel)
+      $script:PeriodicJob = Start-CaptureJob 25 300 30
+      $rc = Run-PythonLogged $argsList $script:TaskLog
+      Stop-CaptureJob $script:PeriodicJob; $script:PeriodicJob = $null
+      if ($rc -ne 0) { throw ('续训进程非零退出：' + $rc + '（可再次双击 08R_resume_E5.cmd，从最新 last.pt 继续）') }
+      $last = $resumeAbs
+      foreach ($p in @($best,$last,$csv)) { if (-not (Test-Path -LiteralPath $p)) { throw ('续训完成但产物缺失：' + $p) } }
+      $lines = @(Get-Content -LiteralPath $csv | Where-Object { $_.Trim() -ne '' })
+      $rowData = @($lines | Select-Object -Skip 1)
+      if ($rowData.Count -ne 100) { throw ('续训后 results.csv 应有100行epoch记录，实际 ' + $rowData.Count + ' 行；请检查日志。') }
+      $epochSeen = @(); foreach ($ln in $rowData) { $epochSeen += [int]($ln.Split(',')[0]) }
+      $expected = 1..100
+      if (($epochSeen -join ',') -ne ($expected -join ',')) { throw '续训后 results.csv 的 epoch 序列不是严格的 1..100；请保留现场并检查。' }
+      $header = $lines[0].Split(','); $lastRow = $rowData[-1].Split(',')
+      $i50 = [Array]::IndexOf($header,'metrics/mAP50(B)'); $i95 = [Array]::IndexOf($header,'metrics/mAP50-95(B)')
+      $segCsv = [double]$lastRow[1]
+      $script:Extra['run'] = $run
+      $script:Extra['epoch_rows'] = 100
+      $script:Extra['best_pt'] = $best
+      $script:Extra['resumed_from_epochs'] = $preEpochs
+      $script:Extra['resume_started_at'] = $script:StartedAt
+      $script:Extra['original_started_at'] = $origStart
+      $script:Extra['csv_elapsed_before_pause_seconds'] = $priorCsv
+      $script:Extra['csv_elapsed_after_resume_seconds'] = $segCsv
+      $script:Extra['training_total_csv_seconds'] = [math]::Round($priorCsv + $segCsv,2)
+      $script:Extra['last_epoch_mAP50'] = if ($i50 -ge 0) { [double]($lastRow[$i50]) } else { $null }
+      $script:Extra['last_epoch_mAP50_95'] = if ($i95 -ge 0) { [double]($lastRow[$i95]) } else { $null }
+    }
     elseif ($Task -match '^0[3-8]_train_E[0-5]$') {
       Require-Done '02_make_splits'
+      if ($Task -eq '08_train_E5') {
+        $e5state = Get-Status '08_train_E5'
+        if ($e5state -and $e5state.state -eq 'paused') { throw 'E5 当前处于暂停状态，已有进度和最佳权重已保存。请双击 08R_resume_E5.cmd 续训，不要再次运行08从头开始。' }
+      }
       $run = $m.Run
       $runsDir = Join-Path $ProjectRoot 'runs'
       $runDir = Join-Path $runsDir $run

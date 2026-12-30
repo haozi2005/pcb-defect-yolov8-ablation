@@ -95,7 +95,13 @@ for r in ["E0_base_group", "E1_p2_group", "E2_shapeiou_group", "E3_p2_shapeiou_g
     m95 = [float(x["metrics/mAP50-95(B)"]) for x in rows]
     fit = [0.1 * a + 0.9 * b for a, b in zip(m50, m95)]
     best = int(np.argmax(fit))
-    train_summary[r] = {"epochs": len(rows), "last_epoch": ep[-1], "last_time_seconds": float(rows[-1]["time"]),
+    last_segment_time = float(rows[-1]["time"])
+    prior_elapsed = 0.0
+    pause_history = rd / "pause_history.json"
+    if pause_history.is_file():
+        prior_elapsed = float(json.loads(pause_history.read_text(encoding="utf-8")).get("prior_segment_elapsed_seconds_for_final_total", 0.0))
+    train_summary[r] = {"epochs": len(rows), "last_epoch": ep[-1], "last_time_seconds": prior_elapsed + last_segment_time,
+                        "prior_resumed_segments_elapsed_seconds": prior_elapsed, "last_csv_segment_time_seconds": last_segment_time,
                         "best_fitness_epoch": ep[best], "best_fitness": fit[best],
                         "val_mAP50_at_best_fitness_epoch": m50[best], "val_mAP50_95_at_best_fitness_epoch": m95[best],
                         "final_val_mAP50": m50[-1], "final_val_mAP50_95": m95[-1],

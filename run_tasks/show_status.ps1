@@ -19,6 +19,7 @@ foreach($id in $ids){
       if($state -eq 'completed'){
         Write-Host ('[DONE] '+$id.PadRight(24)+' '+$s.duration_seconds+' s') -ForegroundColor Green
       } elseif($state -eq 'running'){ Write-Host ('[RUN ] '+$id) -ForegroundColor Yellow }
+      elseif($state -eq 'paused'){ Write-Host ('[PAUS] '+$id.PadRight(24)+' completed_epochs='+$s.completed_epochs+'；用 08R_resume_E5.cmd 续训') -ForegroundColor Magenta }
       else { Write-Host ('[FAIL] '+$id+'  '+([string]$s.error)) -ForegroundColor Red }
     } catch { Write-Host ('[????] '+$id) }
   } else { Write-Host ('[ -- ] '+$id) -ForegroundColor DarkGray }
