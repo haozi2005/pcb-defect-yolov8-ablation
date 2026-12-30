@@ -399,7 +399,8 @@ try {
     }
     elseif ($Task -eq '16_build_formal_assets') {
       for ($i=0; $i -lt 6; $i++) { Require-Done @('03_train_E0','04_train_E1','05_train_E2','06_train_E3','07_train_E4','08_train_E5')[$i] }
-      for ($i=9; $i -le 14; $i++) { Require-Done ([string]$i + '_eval_E' + ($i-9)) }
+      # Status ids are zero-padded: 09_eval_E0 ... 14_eval_E5 (do not build '9_eval_E0').
+      for ($i=9; $i -le 14; $i++) { Require-Done ('{0:D2}_eval_E{1}' -f $i, ($i-9)) }
       Require-Done '15_benchmark'
       $script:PeriodicJob = Start-CaptureJob 15 30 10
       $rc = Run-PythonLogged @('code\build_formal_assets.py','--tag',$Tag) $script:TaskLog

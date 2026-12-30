@@ -71,5 +71,6 @@ RTX 4060 Laptop 8 GB、空闲主机、表 3 正式配置 `epochs=100, imgsz=640,
 - 训练期间脚本调用 Windows `SetThreadExecutionState` 防止空闲睡眠，任务结束恢复；仍建议电源接电并关闭会主动锁屏/睡眠的策略。
 - 如果机器内存紧张，先关闭后台程序再重试，不要改脚本里的 `batch=16`/`workers=2`。只有完整 100 epoch 且退出码 0、权重与 `results.csv` 校验通过才写 `completed`。
 - `00_preflight` 不删除旧诊断，只移动归档；公开仓库权重 `weights\yolov8n.pt` 保留，它是预训练初始化而非任何旧 run 的结果。
+- **2026-12-30 全部正式任务完成。** 用户实际跑完 00–15，首次 16 报“前置任务 9_eval_E0 尚未完成”，是检查循环把补零状态名 `09_eval_E0` 拼成了 `9_eval_E0`，并非评估缺失。已改用 `'{0:D2}_eval_E{1}' -f $i, ($i-9)` 生成补零编号；修复后16真实成功（退出码0、约17秒），生成六张新图、`manifest.json`、`formal_results.md`，共186张真实截图。六组测试/benchmark全部完成，最终报告替换仍待人工核对新结果后执行。
 - **2026-12-29 实际运行修复：** 首次 `02_make_splits` 失败是因启动器把 `prepare_dataset.py` 新建的空 `splits` 目录误当成旧残留移走，且在成功写入后又错误地把 `split_summary.json` 校验到数据根目录。现已改为仅隔离非空的失败残留、保留/创建 `splits` 目录，并把校验路径改为实际位置 `data/pcb/splits/split_summary.json`；`make_splits.py` 也自行 `mkdir(splits)`。已在真实 pcb_venv 重跑成功并写 `completed`，共18秒；outputs为 group 8536/1064/1068 图、random 8534/1067/1067 图。
 - 可选只读自检（不写完成状态、不产出正式结果）：`powershell -ExecutionPolicy Bypass -File run_task.ps1 -Task 00_preflight -SelfTest`。已于交付前在真实 pcb_venv 验证环境读取与屏幕捕获；没有启动正式训练任务。
